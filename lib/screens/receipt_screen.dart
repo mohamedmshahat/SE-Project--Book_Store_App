@@ -20,11 +20,11 @@ class ReceiptScreen extends StatelessWidget {
                 style:
                     pw.TextStyle(fontSize: 22, fontWeight: pw.FontWeight.bold)),
             pw.SizedBox(height: 12),
-            pw.Text('Order #${order.id}'),
+            pw.Text('Order #${order.number}'),
             pw.Text('Date: ${formatDate(order.date)}'),
             pw.Text('Paid with: ${order.paymentMethod}'),
             pw.Divider(),
-            for (final i in order.items)
+            for (final i in order.lines)
               pw.Padding(
                 padding: const pw.EdgeInsets.symmetric(vertical: 2),
                 child: pw.Row(
@@ -32,7 +32,7 @@ class ReceiptScreen extends StatelessWidget {
                   children: [
                     pw.Expanded(
                       child: pw.Text(
-                          '${i.book.title} (${i.format.label}) x ${i.quantity}'),
+                          '${i.title} (${i.format}) x ${i.quantity}'),
                     ),
                     pw.Text(money(i.total)),
                   ],
@@ -95,12 +95,12 @@ class ReceiptScreen extends StatelessWidget {
                 ),
                 child: Column(
                   children: [
-                    _row('Order', '#${order.id}', strong: true),
+                    _row('Order', '#${order.number}', strong: true),
                     _row('Date', formatDate(order.date)),
                     _row('Paid with', order.paymentMethod),
                     const Divider(height: 28),
-                    for (final i in order.items)
-                      _row('${i.book.title} × ${i.quantity}', money(i.total),
+                    for (final i in order.lines)
+                      _row('${i.title} × ${i.quantity}', money(i.total),
                           strong: true),
                     const Divider(height: 28),
                     SummaryRow('Subtotal', money(order.subtotal)),
@@ -118,8 +118,8 @@ class ReceiptScreen extends StatelessWidget {
               ),
               const SizedBox(height: 10),
               ElevatedButton(
-                onPressed: () => Navigator.pushNamedAndRemoveUntil(
-                    context, '/home', (_) => false),
+                onPressed: () =>
+                    Navigator.popUntil(context, (route) => route.isFirst),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFFEFE9DC),
                   foregroundColor: AppTheme.textColor,

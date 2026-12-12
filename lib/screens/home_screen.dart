@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../app_state.dart';
 import '../app_theme.dart';
-import '../data.dart';
 import '../models.dart';
 import '../widgets.dart';
 
@@ -18,9 +17,11 @@ class _HomeScreenState extends State<HomeScreen> {
   String _category = 'All';
   String _query = '';
 
-  List<Book> get _filtered {
+  late final Stream<List<Book>> _booksStream = appState.watchBooks();
+
+  List<Book> _filter(List<Book> all) {
     final q = _query.trim().toLowerCase();
-    return books.where((b) {
+    return all.where((b) {
       final inCategory = _category == 'All' || b.category == _category;
       final matches = q.isEmpty ||
           b.title.toLowerCase().contains(q) ||
@@ -29,9 +30,17 @@ class _HomeScreenState extends State<HomeScreen> {
     }).toList();
   }
 
-  void _logout() {
-    appState.logout();
-    Navigator.pushNamedAndRemoveUntil(context, '/', (_) => false);
+  // AuthGate switches to the Login screen as soon as the user signs out.
+  void _logout() => appState.logout();
+
+  Future<void> _seed() async {
+    try {
+      await appState.db.seedSampleBooks();
+    } catch (_) {
+      if (!mounted) return;
+      showMessage(context,
+          'Could not add books. Only admin accounts can do this (see the Firebase setup steps).');
+    }
   }
 
   @override
@@ -40,8 +49,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return ListenableBuilder(
       listenable: appState,
       builder: (context, _) {
-        final list = _filtered;
-        final firstName = appState.currentUser?.name.split(' ').first ?? '';
+        final firstName = appState.userName.split(' ').first;
         return Scaffold(
           appBar: AppBar(
             title: const Text('Pagebound'),
@@ -56,13 +64,55 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
               IconButton(
+                tooltip: 'My orders',
+                onPressed: () => Navigator.pushNamed(context, '/orders'),
+                icon: const Icon(Icons.receipt_long_outlined),
+              ),
+              IconButton(
                 tooltip: 'Log out',
                 onPressed: _logout,
                 icon: const Icon(Icons.logout),
               ),
             ],
           ),
-          body: ListView(
+          body: StreamBuilder<List<Book>>(
+            stream: _booksStream,
+            builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text('Could not load books.\n${snapshot.error}',
+                        textAlign: TextAlign.center,
+                        style: textTheme.bodyMedium),
+                  ),
+                );
+              }
+              if (!snapshot.hasData) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              final all = snapshot.data!;
+              if (all.isEmpty) {
+                return Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(32),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text('The store has no books yet',
+                            style: textTheme.bodyMedium),
+                        const SizedBox(height: 16),
+                        ElevatedButton(
+                          onPressed: _seed,
+                          child: const Text('Load sample books'),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }
+              final list = _filter(all);
+              return ListView(
             padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
             children: [
               Text('Hello, $firstName', style: textTheme.bodyMedium),
@@ -105,7 +155,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               if (_category == 'All' && _query.isEmpty) ...[
                 const SizedBox(height: 20),
-                _StaffPick(book: books.first),
+                _StaffPick(book: all.first),
               ],
               const SizedBox(height: 22),
               Text(_query.isEmpty ? 'Trending now' : 'Results',
@@ -132,6 +182,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   itemBuilder: (_, i) => _BookCard(book: list[i]),
                 ),
             ],
+          );
+            },
           ),
         );
       },

@@ -1,4 +1,3 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
@@ -19,6 +18,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _password = TextEditingController();
   final _confirm = TextEditingController();
   bool _agreed = false;
+  bool _loading = false;
 
   @override
   void dispose() {
@@ -30,46 +30,22 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   Future<void> _register() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (!_formKey.currentState!.validate() || _loading) return;
     if (!_agreed) {
       showMessage(context, 'Please accept the Terms and Privacy Policy');
       return;
     }
-
-    try {
-      UserCredential userCredential =
-          await FirebaseAuth.instance.createUserWithEmailAndPassword(
-        email: _email.text.trim(),
-        password: _password.text.trim(),
-      );
-      await userCredential.user!.updateDisplayName(_name.text.trim());
-      if (!mounted) return;   
-      Navigator.pushNamedAndRemoveUntil(context, '/home', (_) => false);
-    } on FirebaseAuthException catch (e) {
-     if (!mounted) return;
-
-    switch (e.code) {
-      case 'email-already-in-use':
-        showMessage(context, 'This email is already registered');
-        break;
-
-      case 'weak-password':
-        showMessage(context, 'Password is too weak');
-        break;
-
-      case 'invalid-email':
-        showMessage(context, 'Invalid email address');
-        break;
-
-      default:
-        showMessage(context, e.message ?? 'Registration failed');
-    }
-  } catch (e) {
+    setState(() => _loading = true);
+    final error =
+        await appState.register(_name.text, _email.text, _password.text);
     if (!mounted) return;
-    showMessage(context, 'Something went wrong');
-    debugPrint(e.toString());
-  }
- 
+    setState(() => _loading = false);
+    if (error != null) {
+      showMessage(context, error);
+      return;
+    }
+    // Registered and signed in: go back to AuthGate, which now shows Home.
+    Navigator.of(context).popUntil((route) => route.isFirst);
   }
 
   @override
@@ -148,7 +124,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 ),
                 const SizedBox(height: 12),
                 ElevatedButton(
-                    onPressed: _register, child: const Text('Create account')),
+                  onPressed: _loading ? null : _register,
+                  child: _loading
+                      ? const SizedBox(
+                        height: 22,
+                        width: 22,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2, color: Colors.white),
+                      )
+                      : const Text('Create account'),
+                ),
                 const SizedBox(height: 12),
                 Center(
                   child: Wrap(

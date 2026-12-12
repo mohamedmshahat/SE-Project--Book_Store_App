@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'models.dart';
 
-const List<Book> books = [
+const List<Book> sampleBooks = [
   Book(
     id: 'b1',
     title: 'The Salt Road',

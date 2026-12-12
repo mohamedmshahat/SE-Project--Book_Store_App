@@ -21,11 +21,12 @@ class _BillingScreenState extends State<BillingScreen> {
   final _expiry = TextEditingController();
   final _cvv = TextEditingController();
   bool _payByCard = true;
+  bool _loading = false;
 
   @override
   void initState() {
     super.initState();
-    _name.text = appState.currentUser?.name ?? '';
+    _name.text = appState.userName;
   }
 
   @override
@@ -39,17 +40,33 @@ class _BillingScreenState extends State<BillingScreen> {
   String? _required(String? v, String message) =>
       (v == null || v.trim().isEmpty) ? message : null;
 
-  void _pay() {
-    if (!_formKey.currentState!.validate()) return;
-    // Card details are only validated here, never stored.
-    final order =
-        appState.placeOrder(_payByCard ? 'Card' : 'Cash on delivery');
-    Navigator.pushNamedAndRemoveUntil(
-      context,
-      '/receipt',
-      (route) => route.settings.name == '/home',
-      arguments: order,
-    );
+  Future<void> _pay() async {
+    if (!_formKey.currentState!.validate() || _loading) return;
+    setState(() => _loading = true);
+    try {
+      // Card details are only validated here, never stored.
+      final order = await appState.placeOrder(
+        _payByCard ? 'Card' : 'Cash on delivery',
+        {
+          'name': _name.text.trim(),
+          'address': _address.text.trim(),
+          'city': _city.text.trim(),
+          'phone': _phone.text.trim(),
+        },
+      );
+      if (!mounted) return;
+      Navigator.pushNamedAndRemoveUntil(
+        context,
+        '/receipt',
+        (route) => route.isFirst,
+        arguments: order,
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+      showMessage(context,
+          'Could not place the order. Check your connection and try again.');
+    }
   }
 
   @override
@@ -187,12 +204,19 @@ class _BillingScreenState extends State<BillingScreen> {
                 bold: true),
             const SizedBox(height: 10),
             ElevatedButton(
-              onPressed: _pay,
+              onPressed: _loading ? null : _pay,
               style: ElevatedButton.styleFrom(
                   backgroundColor: AppTheme.primaryColor),
-              child: Text(_payByCard
-                  ? 'Pay ${money(appState.total)}'
-                  : 'Place order · ${money(appState.total)}'),
+              child: _loading
+                  ? const SizedBox(
+                      height: 22,
+                      width: 22,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: Colors.white),
+                    )
+                  : Text(_payByCard
+                      ? 'Pay ${money(appState.total)}'
+                      : 'Place order · ${money(appState.total)}'),
             ),
           ],
         ),

@@ -16,6 +16,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   bool _hidePassword = true;
+  bool _loading = false;
 
   @override
   void dispose() {
@@ -24,14 +25,25 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  void _login() {
-    if (!_formKey.currentState!.validate()) return;
-    final error = appState.login(_email.text, _password.text);
-    if (error != null) {
-      showMessage(context, error);
+  Future<void> _login() async {
+    if (!_formKey.currentState!.validate() || _loading) return;
+    setState(() => _loading = true);
+    final error = await appState.login(_email.text, _password.text);
+    // On success AuthGate swaps this screen for Home, so it is unmounted.
+    if (!mounted) return;
+    setState(() => _loading = false);
+    if (error != null) showMessage(context, error);
+  }
+
+  Future<void> _forgotPassword() async {
+    final email = _email.text.trim();
+    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
+      showMessage(context, 'Enter your email above first');
       return;
     }
-    Navigator.pushReplacementNamed(context, '/home');
+    final error = await appState.resetPassword(email);
+    if (!mounted) return;
+    showMessage(context, error ?? 'Password reset email sent. Check your inbox.');
   }
 
   @override
@@ -99,8 +111,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 Align(
                   alignment: Alignment.centerLeft,
                   child: TextButton(
-                    onPressed: () => showMessage(
-                        context, 'Password reset is not connected yet'),
+                    onPressed: _forgotPassword,
                     style: TextButton.styleFrom(
                       foregroundColor: AppTheme.primaryColor,
                       padding: const EdgeInsets.symmetric(vertical: 12),
@@ -109,7 +120,17 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                ElevatedButton(onPressed: _login, child: const Text('Log in')),
+                ElevatedButton(
+                  onPressed: _loading ? null : _login,
+                  child: _loading
+                      ? const SizedBox(
+                        height: 22,
+                        width: 22,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2, color: Colors.white),
+                      )
+                      : const Text('Log in'),
+                ),
                 const SizedBox(height: 16),
                 Center(
                   child: Wrap(
@@ -124,13 +145,6 @@ class _LoginScreenState extends State<LoginScreen> {
                         child: const Text('Create an account'),
                       ),
                     ],
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Center(
-                  child: Text(
-                    'Demo: demo@pagebound.com / 12345678',
-                    style: textTheme.bodyMedium?.copyWith(fontSize: 12),
                   ),
                 ),
               ],
